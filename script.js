@@ -57,11 +57,28 @@ fetch('points.json')
       listEl.appendChild(label);
     });
 
-    // Линия маршрута
-    const routeCoords = points.map(p => [p.lat, p.lng]);
-    L.polyline(routeCoords, {
-      color: '#e67e22', weight: 3, dashArray: '8, 8', opacity: 0.8
-    }).addTo(map);
+            // Линия маршрута (Запрос к OSRM для реальных пешеходных путей)
+    if (points.length > 1) {
+      // Формируем строку координат для OSRM: lng,lat;lng,lat
+      const coordsString = points.map(p => `${p.lng},${p.lat}`).join(';');
+      
+      fetch(`https://router.project-osrm.org/route/v1/foot/${coordsString}?overview=full&geometries=geojson`)
+        .then(res => res.json())
+        .then(data => {
+          if (data.routes && data.routes.length > 0) {
+            // OSRM возвращает координаты в формате [lng, lat], а Leaflet ждет [lat, lng]
+            const routeGeoJSON = data.routes[0].geometry;
+            
+            // Переворачиваем координаты для Leaflet
+            routeGeoJSON.coordinates = routeGeoJSON.coordinates.map(coord => [coord[1], coord[0]]);
+            
+            L.geoJSON(routeGeoJSON, {
+              style: { color: '#e67e22', weight: 4, opacity: 0.8 }
+            }).addTo(map);
+          }
+        })
+        .catch(err => console.error('Ошибка маршрута:', err));
+    }
   })
   .catch(err => {
     console.error('Ошибка загрузки точек:', err);
